@@ -4,7 +4,7 @@ class Notification {
   final String title;
   final String message;
   final String type; // info | success | warning | error
-  final String category; // product | trace_event | certification | system
+  final String category;
   final RelatedEntity? relatedEntity;
   final bool isRead;
   final DateTime createdAt;
@@ -34,7 +34,9 @@ class Notification {
       type: json['type'] as String? ?? 'info',
       category: json['category'] as String? ?? 'system',
       relatedEntity: json['relatedEntity'] != null
-          ? RelatedEntity.fromJson(json['relatedEntity'] as Map<String, dynamic>)
+          ? RelatedEntity.fromJson(
+              json['relatedEntity'] as Map<String, dynamic>,
+            )
           : null,
       isRead: json['isRead'] as bool? ?? false,
       createdAt: DateTime.parse(json['createdAt'] as String),
@@ -73,10 +75,7 @@ class RelatedEntity {
   final String type;
   final String id;
 
-  RelatedEntity({
-    required this.type,
-    required this.id,
-  });
+  RelatedEntity({required this.type, required this.id});
 
   factory RelatedEntity.fromJson(Map<String, dynamic> json) {
     return RelatedEntity(
@@ -113,10 +112,7 @@ class NotificationResponse {
   final List<Notification> notifications;
   final NotificationPagination pagination;
 
-  NotificationResponse({
-    required this.notifications,
-    required this.pagination,
-  });
+  NotificationResponse({required this.notifications, required this.pagination});
 
   factory NotificationResponse.fromJson(Map<String, dynamic> json) {
     return NotificationResponse(
@@ -124,7 +120,8 @@ class NotificationResponse {
           .map((e) => Notification.fromJson(e as Map<String, dynamic>))
           .toList(),
       pagination: NotificationPagination.fromJson(
-          json['pagination'] as Map<String, dynamic>),
+        json['pagination'] as Map<String, dynamic>,
+      ),
     );
   }
 }

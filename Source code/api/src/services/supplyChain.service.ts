@@ -5,7 +5,9 @@ import SupplyChainRecord, {
   SupplyChainOperation,
   SupplyChainStatus,
 } from '../models/SupplyChainRecord';
+import User from '../models/User';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../utils/errors';
+import { notifySupplyChainRecordAdded } from './notification.service';
 
 const populateRecord = (query: any) => query
   .populate('product', 'name category origin status')
@@ -109,11 +111,15 @@ export const getProductLineage = async (productId: string) => {
 };
 
 const assertProductAccess = async (productId: string, userId: string, role: string) => {
-  const product = await Product.findOne({ _id: productId, isDeleted: { $ne: true } }).select('created_by');
+  const product = await Product.findOne({
+    _id: productId,
+    isDeleted: { $ne: true },
+  }).select('name created_by');
   if (!product) throw new NotFoundError(`Không tìm thấy lô ${productId}`);
   if (role === 'farmer' && product.created_by.toString() !== userId) {
     throw new UnauthorizedError('Bạn chỉ được thao tác trên lô do mình quản lý');
   }
+  return product;
 };
 
 const validateOperation = (data: any) => {
@@ -150,7 +156,7 @@ export const createRecord = async (data: {
   if (!data.product || !data.operation_type || !data.title) {
     throw new BadRequestError('Vui lòng nhập lô, loại nghiệp vụ và tiêu đề');
   }
-  await assertProductAccess(data.product, userId, role);
+  const product = await assertProductAccess(data.product, userId, role);
   if (data.related_products?.length) {
     const relatedQuery: Record<string, unknown> = {
       _id: { $in: data.related_products },
@@ -162,6 +168,38 @@ export const createRecord = async (data: {
   }
   validateOperation(data);
   const record = await SupplyChainRecord.create({ ...data, created_by: userId });
+
+  const recipientIds = [product.created_by.toString()];
+  if (data.to_organization) {
+    const receivingOrganization = await SupplyChainOrganization.findById(
+      data.to_organization
+    ).select('name email created_by');
+
+    if (receivingOrganization) {
+      const receivingUser = receivingOrganization.email
+        ? await User.findOne({
+            email: receivingOrganization.email,
+            isActive: true,
+          }).select('_id')
+        : null;
+      recipientIds.push(
+        receivingUser?._id.toString() ||
+          receivingOrganization.created_by.toString()
+      );
+    }
+  }
+
+  try {
+    await notifySupplyChainRecordAdded(
+      recipientIds,
+      product.name,
+      record.title,
+      product._id.toString()
+    );
+  } catch (error: any) {
+    console.error('Failed to send supply chain notification:', error.message);
+  }
+
   return populateRecord(SupplyChainRecord.findById(record._id));
 };
 

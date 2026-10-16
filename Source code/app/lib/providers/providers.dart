@@ -52,11 +52,17 @@ final verifyEventProvider = FutureProvider.autoDispose
       return ref.read(traceServiceProvider).verifyEvent(eventId);
     });
 
+final notificationRefreshProvider = StreamProvider.autoDispose<int>((ref) {
+  return Stream.periodic(const Duration(seconds: 30), (tick) => tick);
+});
+
 final notificationListProvider =
     FutureProvider.autoDispose<model.NotificationResponse>((ref) {
-      return ref.read(notificationServiceProvider).getNotifications();
+      ref.watch(notificationRefreshProvider);
+      return ref.read(notificationServiceProvider).getNotifications(limit: 100);
     });
 
 final unreadNotificationCountProvider = FutureProvider.autoDispose<int>((ref) {
+  ref.watch(notificationRefreshProvider);
   return ref.read(notificationServiceProvider).getUnreadCount();
 });

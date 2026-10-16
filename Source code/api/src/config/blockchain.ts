@@ -6,14 +6,28 @@ let provider: ethers.JsonRpcProvider;
 let signer: ethers.Wallet;
 let contract: ethers.Contract;
 
+export const isBlockchainConfigured = () =>
+  Boolean(env.BLOCKCHAIN_RPC_URL && env.BLOCKCHAIN_PRIVATE_KEY && env.CONTRACT_ADDRESS);
+
+const assertBlockchainConfigured = () => {
+  if (!isBlockchainConfigured()) {
+    throw new Error(
+      'Blockchain chưa được cấu hình. Cần BLOCKCHAIN_RPC_URL, BLOCKCHAIN_PRIVATE_KEY và CONTRACT_ADDRESS.'
+    );
+  }
+};
+
 const getProvider = (): ethers.JsonRpcProvider => {
   if (!provider) {
-    provider = new ethers.JsonRpcProvider(env.BLOCKCHAIN_RPC_URL);
+    provider = new ethers.JsonRpcProvider(env.BLOCKCHAIN_RPC_URL, undefined, {
+      staticNetwork: true,
+    });
   }
   return provider;
 };
 
 const getSigner = (): ethers.Wallet => {
+  assertBlockchainConfigured();
   if (!signer) {
     signer = new ethers.Wallet(env.BLOCKCHAIN_PRIVATE_KEY, getProvider());
   }
@@ -21,6 +35,7 @@ const getSigner = (): ethers.Wallet => {
 };
 
 const getContract = (): ethers.Contract => {
+  assertBlockchainConfigured();
   if (!contract) {
     contract = new ethers.Contract(
       env.CONTRACT_ADDRESS,
@@ -32,6 +47,7 @@ const getContract = (): ethers.Contract => {
 };
 
 const getReadonlyContract = (): ethers.Contract => {
+  assertBlockchainConfigured();
   return new ethers.Contract(
     env.CONTRACT_ADDRESS,
     traceabilityABI,

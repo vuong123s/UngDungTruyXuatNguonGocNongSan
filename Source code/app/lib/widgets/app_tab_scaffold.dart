@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:app/core/router.dart';
 import 'package:app/core/theme.dart';
+import 'package:app/providers/providers.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -33,6 +34,16 @@ class AppBottomTabBar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final isAuthenticated = ref.watch(authStateProvider) != null;
+    final unreadCount = isAuthenticated
+        ? ref
+              .watch(unreadNotificationCountProvider)
+              .when(
+                data: (count) => count,
+                loading: () => 0,
+                error: (_, _) => 0,
+              )
+        : 0;
     final tabs = [
       _AppTabItemData(
         tab: AppTab.journal,
@@ -61,7 +72,7 @@ class AppBottomTabBar extends ConsumerWidget {
         label: 'Thông báo',
         color: const Color(0xFF2F8F4D),
         route: AppRouter.notifications,
-        badge: 3,
+        badge: unreadCount,
       ),
       _AppTabItemData(
         tab: AppTab.account,

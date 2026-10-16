@@ -8,8 +8,23 @@ import connectDB from './config/db';
 import routes from './routes';
 import errorHandler from './middlewares/error.middleware';
 import { UPLOAD_DIR } from './config/upload';
+import { checkExpiredCertifications } from './services/certification.service';
+import { checkAndNotifyExpiringCertifications } from './services/notification.service';
 
 const app = express();
+const CERTIFICATION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
+
+const runCertificationNotificationCheck = async () => {
+  try {
+    const expired = await checkExpiredCertifications();
+    const expiring = await checkAndNotifyExpiringCertifications();
+    console.log(
+      `Certification check completed: ${expired.updatedCount} expired, ${expiring.notified} expiring notifications created`
+    );
+  } catch (error: any) {
+    console.error('Certification notification check failed:', error.message);
+  }
+};
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
@@ -44,6 +59,13 @@ const start = async () => {
       console.log(`Blockchain RPC: ${env.BLOCKCHAIN_RPC_URL}`);
       console.log(`Contract: ${env.CONTRACT_ADDRESS || 'NOT SET'}`);
     });
+
+    void runCertificationNotificationCheck();
+    const certificationTimer = setInterval(
+      runCertificationNotificationCheck,
+      CERTIFICATION_CHECK_INTERVAL_MS
+    );
+    certificationTimer.unref();
   } catch (error) {
     console.error('Failed to start server:', error);
     process.exit(1);

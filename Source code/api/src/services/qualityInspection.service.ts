@@ -5,6 +5,7 @@ import QualityInspection, {
   IInspectionMetric,
 } from '../models/QualityInspection';
 import { BadRequestError, NotFoundError } from '../utils/errors';
+import { notifyQualityInspectionAdded } from './notification.service';
 
 export interface QualityInspectionInput {
   product: string;
@@ -67,7 +68,10 @@ export const getById = async (id: string) => {
 };
 
 export const create = async (data: QualityInspectionInput, userId: string) => {
-  const product = await Product.exists({ _id: data.product, isDeleted: { $ne: true } });
+  const product = await Product.findOne({
+    _id: data.product,
+    isDeleted: { $ne: true },
+  }).select('name created_by');
   if (!product) throw new NotFoundError(`Không tìm thấy lô ${data.product}`);
 
   if (!data.report_number || !data.inspection_type || !data.laboratory || !data.sample_date) {
@@ -87,6 +91,18 @@ export const create = async (data: QualityInspectionInput, userId: string) => {
     report_number: data.report_number.trim(),
     created_by: userId,
   });
+
+  try {
+    await notifyQualityInspectionAdded(
+      product.created_by.toString(),
+      product.name,
+      inspection.report_number,
+      product._id.toString()
+    );
+  } catch (error: any) {
+    console.error('Failed to send quality inspection notification:', error.message);
+  }
+
   return getById(inspection._id.toString());
 };
 

@@ -1,6 +1,19 @@
 import Certification from '../models/Certification';
 import FarmingArea from '../models/FarmingArea';
 import { BadRequestError, NotFoundError } from '../utils/errors';
+import {
+  notifyCertificationChanged,
+  notifyCertificationCreated,
+  notifyCertificationExpired,
+} from './notification.service';
+
+const sendNotification = async (notification: Promise<unknown>) => {
+  try {
+    await notification;
+  } catch (error: any) {
+    console.error('Failed to send certification notification:', error.message);
+  }
+};
 
 export const getAllCertifications = async () => {
   return Certification.find({})
@@ -95,6 +108,23 @@ export const createCertification = async (
     );
   }
 
+  await sendNotification(
+    notifyCertificationCreated(
+      certification.holder.toString(),
+      certification.name,
+      certification._id.toString()
+    )
+  );
+  if (certification.status === 'expired') {
+    await sendNotification(
+      notifyCertificationExpired(
+        certification.holder.toString(),
+        certification.name,
+        certification._id.toString()
+      )
+    );
+  }
+
   return certification;
 };
 
@@ -140,6 +170,10 @@ export const updateCertification = async (
     throw new NotFoundError(`Không tìm thấy chứng nhận ${certificationId}`);
   }
 
+  if (data.expiry_date && data.status === undefined && oldCert.status !== 'revoked') {
+    data.status = new Date(data.expiry_date) < new Date() ? 'expired' : 'valid';
+  }
+
   const certification = await Certification.findByIdAndUpdate(
     certificationId,
     data,
@@ -171,6 +205,26 @@ export const updateCertification = async (
     }
   }
 
+  if (certification) {
+    await sendNotification(
+      notifyCertificationChanged(
+        certification.holder.toString(),
+        certification.name,
+        certification._id.toString(),
+        'updated'
+      )
+    );
+    if (certification.status === 'expired' && oldCert.status !== 'expired') {
+      await sendNotification(
+        notifyCertificationExpired(
+          certification.holder.toString(),
+          certification.name,
+          certification._id.toString()
+        )
+      );
+    }
+  }
+
   return certification;
 };
 
@@ -191,20 +245,45 @@ export const deleteCertification = async (certificationId: string) => {
 
   await Certification.findByIdAndDelete(certificationId);
 
+  await sendNotification(
+    notifyCertificationChanged(
+      certification.holder.toString(),
+      certification.name,
+      certification._id.toString(),
+      'deleted'
+    )
+  );
+
   return certification;
 };
 
 export const checkExpiredCertifications = async () => {
   const now = new Date();
 
+  const expiredCertifications = await Certification.find({
+    status: 'valid',
+    expiry_date: { $lt: now },
+  }).select('name holder expiry_date');
+
   const result = await Certification.updateMany(
     {
-      status: 'valid',
-      expiry_date: { $lt: now },
+      _id: { $in: expiredCertifications.map((certification) => certification._id) },
     },
     {
       status: 'expired',
     }
+  );
+
+  await Promise.all(
+    expiredCertifications.map((certification) =>
+      sendNotification(
+        notifyCertificationExpired(
+          certification.holder.toString(),
+          certification.name,
+          certification._id.toString()
+        )
+      )
+    )
   );
 
   return {

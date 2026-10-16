@@ -1,7 +1,13 @@
 import { Schema, model, Types } from 'mongoose';
 
 export type NotificationType = 'info' | 'success' | 'warning' | 'error';
-export type NotificationCategory = 'product' | 'trace_event' | 'certification' | 'system';
+export type NotificationCategory =
+  | 'product'
+  | 'trace_event'
+  | 'certification'
+  | 'quality_inspection'
+  | 'supply_chain'
+  | 'system';
 
 export interface INotification {
   recipient: Types.ObjectId;
@@ -46,7 +52,14 @@ const notificationSchema = new Schema<INotification>(
     category: {
       type: String,
       enum: {
-        values: ['product', 'trace_event', 'certification', 'system'],
+        values: [
+          'product',
+          'trace_event',
+          'certification',
+          'quality_inspection',
+          'supply_chain',
+          'system',
+        ],
         message: '{VALUE} không phải là danh mục hợp lệ',
       },
       default: 'system',

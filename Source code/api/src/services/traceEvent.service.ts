@@ -15,13 +15,11 @@ import {
   batchExistsOnChain,
   assertContractDeployed,
 } from './blockchain.service';
+import { isBlockchainConfigured } from '../config/blockchain';
 import { notifyTraceEventAdded } from './notification.service';
 import env from '../config/env';
 import QualityInspection from '../models/QualityInspection';
 import SupplyChainRecord from '../models/SupplyChainRecord';
-
-const isBlockchainConfigured = () =>
-  !!(env.CONTRACT_ADDRESS && env.BLOCKCHAIN_PRIVATE_KEY);
 
 const blockchainErrorMessage = (error: any): string => {
   const rawMessage = String(
@@ -311,10 +309,12 @@ export const getFullTrace = async (productId: string) => {
   ]);
 
   let onChain = null;
-  try {
-    onChain = await getHistoryFromChain(product._id.toString());
-  } catch (error: any) {
-    console.error('Blockchain getHistory failed:', error.message);
+  if (isBlockchainConfigured()) {
+    try {
+      onChain = await getHistoryFromChain(product._id.toString());
+    } catch (error: any) {
+      console.error('Blockchain getHistory failed:', error.message);
+    }
   }
 
   return { product, events, qualityInspections, supplyChainRecords, onChain };

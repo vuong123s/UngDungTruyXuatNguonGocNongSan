@@ -1,4 +1,5 @@
 import Notification, { NotificationType, NotificationCategory } from '../models/Notification';
+import User from '../models/User';
 import { NotFoundError } from '../utils/errors';
 
 interface CreateNotificationData {
@@ -25,6 +26,25 @@ export const createNotification = async (data: CreateNotificationData) => {
   });
 
   return notification;
+};
+
+const createNotificationsForRecipients = async (
+  recipients: string[],
+  data: Omit<CreateNotificationData, 'recipient'>
+) => {
+  const uniqueRecipients = [...new Set(recipients.filter(Boolean))];
+  return Promise.all(
+    uniqueRecipients.map((recipient) =>
+      createNotification({ ...data, recipient })
+    )
+  );
+};
+
+const getActiveUserIdsByRoles = async (roles: Array<'admin' | 'manager'>) => {
+  const users = await User.find({ role: { $in: roles }, isActive: true })
+    .select('_id')
+    .lean();
+  return users.map((user) => user._id.toString());
 };
 
 export const getNotificationsByUser = async (
@@ -128,8 +148,8 @@ export const notifyCertificationExpiring = async (
   daysUntilExpiry: number,
   certificationId: string
 ) => {
-  return createNotification({
-    recipient: holderId,
+  const privilegedUserIds = await getActiveUserIdsByRoles(['admin', 'manager']);
+  return createNotificationsForRecipients([holderId, ...privilegedUserIds], {
     title: 'Chứng nhận sắp hết hạn',
     message: `Chứng nhận "${certificationName}" sẽ hết hạn trong ${daysUntilExpiry} ngày`,
     type: 'warning',
@@ -140,6 +160,80 @@ export const notifyCertificationExpiring = async (
     },
   });
 };
+
+export const notifyCertificationExpired = async (
+  holderId: string,
+  certificationName: string,
+  certificationId: string
+) => {
+  const privilegedUserIds = await getActiveUserIdsByRoles(['admin', 'manager']);
+  return createNotificationsForRecipients([holderId, ...privilegedUserIds], {
+    title: 'Chứng nhận đã hết hạn',
+    message: `Chứng nhận "${certificationName}" đã hết hạn và cần được gia hạn`,
+    type: 'error',
+    category: 'certification',
+    relatedEntity: { type: 'certification', id: certificationId },
+  });
+};
+
+export const notifyCertificationCreated = async (
+  holderId: string,
+  certificationName: string,
+  certificationId: string
+) => {
+  const adminIds = await getActiveUserIdsByRoles(['admin']);
+  return createNotificationsForRecipients([holderId, ...adminIds], {
+    title: 'Đã thêm chứng nhận',
+    message: `Chứng nhận "${certificationName}" đã được thêm vào hệ thống`,
+    type: 'success',
+    category: 'certification',
+    relatedEntity: { type: 'certification', id: certificationId },
+  });
+};
+
+export const notifyCertificationChanged = async (
+  holderId: string,
+  certificationName: string,
+  certificationId: string,
+  action: 'updated' | 'deleted'
+) => {
+  const deleted = action === 'deleted';
+  return createNotification({
+    recipient: holderId,
+    title: deleted ? 'Chứng nhận đã bị xóa' : 'Chứng nhận đã được cập nhật',
+    message: `Chứng nhận "${certificationName}" đã ${deleted ? 'bị xóa khỏi' : 'được cập nhật trên'} hệ thống`,
+    type: deleted ? 'warning' : 'info',
+    category: 'certification',
+    relatedEntity: { type: 'certification', id: certificationId },
+  });
+};
+
+export const notifyQualityInspectionAdded = async (
+  productOwnerId: string,
+  productName: string,
+  reportNumber: string,
+  productId: string
+) => createNotification({
+  recipient: productOwnerId,
+  title: 'Có phiếu kiểm nghiệm mới',
+  message: `Phiếu kiểm nghiệm "${reportNumber}" đã được thêm cho lô "${productName}"`,
+  type: 'info',
+  category: 'quality_inspection',
+  relatedEntity: { type: 'product', id: productId },
+});
+
+export const notifySupplyChainRecordAdded = async (
+  recipientIds: string[],
+  productName: string,
+  recordTitle: string,
+  productId: string
+) => createNotificationsForRecipients(recipientIds, {
+  title: 'Có cập nhật chuỗi cung ứng',
+  message: `"${recordTitle}" đã được ghi nhận cho lô "${productName}"`,
+  type: 'info',
+  category: 'supply_chain',
+  relatedEntity: { type: 'product', id: productId },
+});
 
 export const notifyProductStatusChanged = async (
   creatorId: string,
@@ -152,6 +246,7 @@ export const notifyProductStatusChanged = async (
     draft: 'Bản nháp',
     active: 'Đang hoạt động',
     completed: 'Hoàn thành',
+    recalled: 'Đã thu hồi',
   };
 
   return createNotification({
@@ -193,7 +288,8 @@ export const checkAndNotifyExpiringCertifications = async () => {
       'relatedEntity.type': 'certification',
       'relatedEntity.id': cert._id.toString(),
       category: 'certification',
-      createdAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000) },
+      title: 'Chứng nhận sắp hết hạn',
+      createdAt: { $gte: new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000) },
     });
 
     if (!existingNotification) {
@@ -203,7 +299,7 @@ export const checkAndNotifyExpiringCertifications = async () => {
         daysUntilExpiry,
         cert._id.toString()
       );
-      notifications.push(notification);
+      notifications.push(...notification);
     }
   }
 

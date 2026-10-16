@@ -11,13 +11,20 @@ class NotificationsScreen extends ConsumerStatefulWidget {
   const NotificationsScreen({super.key});
 
   @override
-  ConsumerState<NotificationsScreen> createState() => _NotificationsScreenState();
+  ConsumerState<NotificationsScreen> createState() =>
+      _NotificationsScreenState();
 }
 
 class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
+  bool _showUnreadOnly = false;
+  bool _markingAllAsRead = false;
+
   @override
   Widget build(BuildContext context) {
     final notificationsAsync = ref.watch(notificationListProvider);
+    final unreadCount = ref
+        .watch(unreadNotificationCountProvider)
+        .when(data: (count) => count, loading: () => 0, error: (_, _) => 0);
 
     return Scaffold(
       body: GlassPageBackground(
@@ -44,20 +51,15 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       ),
                     ),
                     TextButton.icon(
-                      onPressed: () async {
-                        try {
-                          await ref.read(notificationServiceProvider).markAllAsRead();
-                          ref.invalidate(notificationListProvider);
-                          ref.invalidate(unreadNotificationCountProvider);
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text('Lỗi: $e')),
-                            );
-                          }
-                        }
-                      },
-                      icon: const Icon(Icons.done_all_rounded, size: 18),
+                      onPressed: _markingAllAsRead || unreadCount == 0
+                          ? null
+                          : _markAllAsRead,
+                      icon: _markingAllAsRead
+                          ? const SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.done_all_rounded, size: 18),
                       label: const Text('Đã đọc tất cả'),
                     ),
                   ],
@@ -66,12 +68,22 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
               const SizedBox(height: 16),
               Expanded(
                 child: notificationsAsync.when(
-                  loading: () => const Center(child: CircularProgressIndicator()),
+                  loading: () =>
+                      const Center(child: CircularProgressIndicator()),
                   error: (error, _) => _ErrorState(
                     message: 'Không tải được thông báo.\n$error',
                     onRetry: () => ref.invalidate(notificationListProvider),
                   ),
                   data: (response) {
+                    final unreadCount = response.notifications
+                        .where((notification) => !notification.isRead)
+                        .length;
+                    final visibleNotifications = _showUnreadOnly
+                        ? response.notifications
+                              .where((notification) => !notification.isRead)
+                              .toList()
+                        : response.notifications;
+
                     if (response.notifications.isEmpty) {
                       return Center(
                         child: Padding(
@@ -101,25 +113,99 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                       );
                     }
 
-                    return RefreshIndicator(
-                      onRefresh: () async {
-                        ref.invalidate(notificationListProvider);
-                        ref.invalidate(unreadNotificationCountProvider);
-                      },
-                      child: ListView.separated(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
-                        itemCount: response.notifications.length,
-                        separatorBuilder: (_, __) => const SizedBox(height: 12),
-                        itemBuilder: (context, index) {
-                          final notification = response.notifications[index];
-                          return _NotificationCard(
-                            notification: notification,
-                            onTap: () => _handleNotificationTap(notification),
-                            onDismiss: () => _handleNotificationDismiss(notification),
-                          );
-                        },
-                      ),
+                    return Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: SegmentedButton<bool>(
+                                  segments: [
+                                    ButtonSegment<bool>(
+                                      value: false,
+                                      icon: const Icon(Icons.inbox_outlined),
+                                      label: Text(
+                                        'Tất cả ${response.pagination.total}',
+                                      ),
+                                    ),
+                                    ButtonSegment<bool>(
+                                      value: true,
+                                      icon: const Icon(
+                                        Icons.mark_email_unread_outlined,
+                                      ),
+                                      label: Text('Chưa đọc $unreadCount'),
+                                    ),
+                                  ],
+                                  selected: {_showUnreadOnly},
+                                  showSelectedIcon: false,
+                                  onSelectionChanged: (selection) {
+                                    setState(
+                                      () => _showUnreadOnly = selection.first,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Expanded(
+                          child: RefreshIndicator(
+                            onRefresh: _refreshNotifications,
+                            child: visibleNotifications.isEmpty
+                                ? ListView(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    padding: const EdgeInsets.all(24),
+                                    children: const [
+                                      SizedBox(height: 80),
+                                      Icon(
+                                        Icons.mark_email_read_outlined,
+                                        size: 54,
+                                        color: AppColors.muted,
+                                      ),
+                                      SizedBox(height: 14),
+                                      Text(
+                                        'Bạn đã đọc hết thông báo',
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          color: AppColors.muted,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : ListView.separated(
+                                    physics:
+                                        const AlwaysScrollableScrollPhysics(),
+                                    padding: const EdgeInsets.fromLTRB(
+                                      20,
+                                      0,
+                                      20,
+                                      28,
+                                    ),
+                                    itemCount: visibleNotifications.length,
+                                    separatorBuilder: (_, _) =>
+                                        const SizedBox(height: 12),
+                                    itemBuilder: (context, index) {
+                                      final notification =
+                                          visibleNotifications[index];
+                                      return _NotificationCard(
+                                        notification: notification,
+                                        onTap: () => _handleNotificationTap(
+                                          notification,
+                                        ),
+                                        onDismiss: () =>
+                                            _handleNotificationDismiss(
+                                              notification,
+                                            ),
+                                        onDismissed: _invalidateNotifications,
+                                      );
+                                    },
+                                  ),
+                          ),
+                        ),
+                      ],
                     );
                   },
                 ),
@@ -131,12 +217,39 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     );
   }
 
+  Future<void> _refreshNotifications() async {
+    await Future.wait([
+      ref.refresh(notificationListProvider.future),
+      ref.refresh(unreadNotificationCountProvider.future),
+    ]);
+  }
+
+  void _invalidateNotifications() {
+    ref.invalidate(notificationListProvider);
+    ref.invalidate(unreadNotificationCountProvider);
+  }
+
+  Future<void> _markAllAsRead() async {
+    setState(() => _markingAllAsRead = true);
+    try {
+      await ref.read(notificationServiceProvider).markAllAsRead();
+      await _refreshNotifications();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _markingAllAsRead = false);
+    }
+  }
+
   Future<void> _handleNotificationTap(model.Notification notification) async {
     if (!notification.isRead) {
       try {
         await ref.read(notificationServiceProvider).markAsRead(notification.id);
-        ref.invalidate(notificationListProvider);
-        ref.invalidate(unreadNotificationCountProvider);
+        await _refreshNotifications();
       } catch (e) {
         debugPrint('Failed to mark notification as read: $e');
       }
@@ -155,7 +268,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           );
           break;
         case 'certification':
-          // Could add certification detail route in the future
+          Navigator.pushNamed(context, '${AppRouter.management}?tab=2');
           break;
         default:
           break;
@@ -163,17 +276,21 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
-  Future<void> _handleNotificationDismiss(model.Notification notification) async {
+  Future<bool> _handleNotificationDismiss(
+    model.Notification notification,
+  ) async {
     try {
-      await ref.read(notificationServiceProvider).deleteNotification(notification.id);
-      ref.invalidate(notificationListProvider);
-      ref.invalidate(unreadNotificationCountProvider);
+      await ref
+          .read(notificationServiceProvider)
+          .deleteNotification(notification.id);
+      return true;
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể xóa thông báo: $e')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Không thể xóa thông báo: $e')));
       }
+      return false;
     }
   }
 }
@@ -183,11 +300,13 @@ class _NotificationCard extends StatelessWidget {
     required this.notification,
     required this.onTap,
     required this.onDismiss,
+    required this.onDismissed,
   });
 
   final model.Notification notification;
   final VoidCallback onTap;
-  final VoidCallback onDismiss;
+  final Future<bool> Function() onDismiss;
+  final VoidCallback onDismissed;
 
   @override
   Widget build(BuildContext context) {
@@ -205,12 +324,10 @@ class _NotificationCard extends StatelessWidget {
           color: AppColors.danger.withValues(alpha: 0.2),
           borderRadius: BorderRadius.circular(26),
         ),
-        child: const Icon(
-          Icons.delete_rounded,
-          color: AppColors.danger,
-        ),
+        child: const Icon(Icons.delete_rounded, color: AppColors.danger),
       ),
-      onDismissed: (_) => onDismiss(),
+      confirmDismiss: (_) => onDismiss(),
+      onDismissed: (_) => onDismissed(),
       child: InkWell(
         borderRadius: BorderRadius.circular(26),
         onTap: onTap,
@@ -220,18 +337,11 @@ class _NotificationCard extends StatelessWidget {
                   Colors.white.withValues(alpha: 0.4),
                   Colors.white.withValues(alpha: 0.2),
                 ]
-              : [
-                  Colors.white.withValues(alpha: 0.7),
-                  const Color(0xFFE8F0FF),
-                ],
+              : [Colors.white.withValues(alpha: 0.7), const Color(0xFFE8F0FF)],
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              GlassIconCapsule(
-                icon: iconData,
-                size: 48,
-                color: iconColor,
-              ),
+              GlassIconCapsule(icon: iconData, size: 48, color: iconColor),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(
@@ -300,6 +410,10 @@ class _NotificationCard extends StatelessWidget {
         return Icons.timeline_rounded;
       case 'certification':
         return Icons.verified_outlined;
+      case 'quality_inspection':
+        return Icons.science_outlined;
+      case 'supply_chain':
+        return Icons.local_shipping_outlined;
       case 'system':
       default:
         return Icons.info_outline_rounded;

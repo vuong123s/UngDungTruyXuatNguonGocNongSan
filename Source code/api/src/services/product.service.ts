@@ -9,10 +9,8 @@ import env from '../config/env';
 import { BadRequestError, NotFoundError, UnauthorizedError } from '../utils/errors';
 import generateQR from '../utils/qrcode';
 import { createBatchOnChain } from './blockchain.service';
+import { isBlockchainConfigured } from '../config/blockchain';
 import { notifyProductStatusChanged } from './notification.service';
-
-const isBlockchainConfigured = () =>
-  !!(env.CONTRACT_ADDRESS && env.BLOCKCHAIN_PRIVATE_KEY);
 
 const activeProductQuery = { isDeleted: { $ne: true } };
 const PRODUCT_STATUSES = ['draft', 'active', 'completed', 'recalled'] as const;
