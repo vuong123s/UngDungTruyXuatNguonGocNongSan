@@ -63,6 +63,7 @@ export interface Product {
   qrcode?: string;
   status: 'draft' | 'active' | 'completed' | 'recalled';
   onChainBatchId?: string;
+  batchTxHash?: string;
   created_by: string | User;
   isDeleted?: boolean;
   deletedAt?: string;

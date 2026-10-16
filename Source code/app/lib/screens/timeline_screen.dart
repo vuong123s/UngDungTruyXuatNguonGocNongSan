@@ -13,26 +13,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:video_player/video_player.dart';
 
-class TimelineScreen extends ConsumerStatefulWidget {
+class TimelineScreen extends StatefulWidget {
   const TimelineScreen({super.key, this.initialBatchId});
 
   final String? initialBatchId;
 
   @override
-  ConsumerState<TimelineScreen> createState() => _TimelineScreenState();
+  State<TimelineScreen> createState() => _TimelineScreenState();
 }
 
-class _TimelineScreenState extends ConsumerState<TimelineScreen> {
+class _TimelineScreenState extends State<TimelineScreen> {
   final TextEditingController _manualBatchIdController =
       TextEditingController();
-  String? _activeBatchId;
+  String? _errorText;
 
   @override
   void initState() {
     super.initState();
-    _activeBatchId = widget.initialBatchId;
-    if (_activeBatchId != null) {
-      _manualBatchIdController.text = _activeBatchId!;
+    final initialBatchId = widget.initialBatchId?.trim();
+    if (initialBatchId != null && initialBatchId.isNotEmpty) {
+      _manualBatchIdController.text = initialBatchId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openTrace(initialBatchId);
+        }
+      });
     }
   }
 
@@ -42,28 +47,28 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
     super.dispose();
   }
 
-  void _loadManualBatchId() {
+  void _submit() {
     final value = _manualBatchIdController.text.trim();
-    if (value.isEmpty) return;
+    if (value.isEmpty) {
+      setState(() => _errorText = 'Vui long nhap ma lo hoac quet QR.');
+      return;
+    }
 
-    setState(() => _activeBatchId = value);
+    setState(() => _errorText = null);
+    _openTrace(value);
+  }
+
+  void _openTrace(String productId) {
+    Navigator.pushReplacementNamed(
+      context,
+      '${AppRouter.trace}?productId=$productId',
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dòng thời gian truy xuất'),
-        actions: [
-          IconButton(
-            onPressed: () {
-              if (_activeBatchId == null || _activeBatchId!.isEmpty) return;
-              ref.invalidate(batchTimelineProvider(_activeBatchId!));
-            },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Tra cuu truy xuat')),
       body: GlassPageBackground(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 28),
@@ -122,27 +127,28 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Tìm lô nông sản',
+                    'Tim lo nong san',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
                   const SizedBox(height: 14),
                   TextField(
                     controller: _manualBatchIdController,
-                    decoration: const InputDecoration(
-                      labelText: 'Mã lô',
-                      hintText: 'Nhập mã lô hoặc mã đọc từ QR',
-                      prefixIcon: Icon(Icons.search_rounded),
+                    decoration: InputDecoration(
+                      labelText: 'Ma lo',
+                      hintText: 'Nhap ma lo hoac ma doc tu QR',
+                      prefixIcon: const Icon(Icons.search_rounded),
+                      errorText: _errorText,
                     ),
-                    onSubmitted: (_) => _loadManualBatchId(),
+                    onSubmitted: (_) => _submit(),
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
                         child: FilledButton.icon(
-                          onPressed: _loadManualBatchId,
+                          onPressed: _submit,
                           icon: const Icon(Icons.timeline_rounded),
-                          label: const Text('Xem truy xuất'),
+                          label: const Text('Xem truy xuat'),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -151,7 +157,7 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
                           onPressed: () =>
                               Navigator.pushNamed(context, AppRouter.scanner),
                           icon: const Icon(Icons.qr_code_scanner_rounded),
-                          label: const Text('Quét QR'),
+                          label: const Text('Quet QR'),
                         ),
                       ),
                     ],
@@ -160,27 +166,61 @@ class _TimelineScreenState extends ConsumerState<TimelineScreen> {
               ),
             ),
             const SizedBox(height: 18),
-            if (_activeBatchId == null || _activeBatchId!.isEmpty)
-              const _EmptyTimelineState()
-            else
-              ref
-                  .watch(batchTimelineProvider(_activeBatchId!))
-                  .when(
-                    loading: () => const Padding(
-                      padding: EdgeInsets.only(top: 48),
-                      child: Center(child: CircularProgressIndicator()),
-                    ),
-                    error: (error, _) => _TimelineErrorState(
-                      message: 'Không tải được thông tin truy xuất.\n$error',
-                      onRetry: () => ref.invalidate(
-                        batchTimelineProvider(_activeBatchId!),
-                      ),
-                    ),
-                    data: (batch) => _TimelineView(batch: batch),
+            GlassPanel(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Neu chua tai duoc du lieu',
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
+                  const SizedBox(height: 12),
+                  const _HintLine(
+                    icon: Icons.wifi_tethering_rounded,
+                    text: 'Kiem tra backend Node dang chay o cong 5000.',
+                  ),
+                  const SizedBox(height: 10),
+                  const _HintLine(
+                    icon: Icons.phone_android_rounded,
+                    text:
+                        'Neu dung dien thoai that, hay build voi --dart-define=API_BASE_URL=http://IP_MAY_TINH:5000/api/v1.',
+                  ),
+                  const SizedBox(height: 10),
+                  const _HintLine(
+                    icon: Icons.adb_rounded,
+                    text:
+                        'Neu dung Android emulator, 10.0.2.2 se tro ve may tinh cua ban.',
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       ),
+    );
+  }
+}
+
+class _HintLine extends StatelessWidget {
+  const _HintLine({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        GlassIconCapsule(icon: icon, size: 40, color: AppColors.pine),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            text,
+            style: const TextStyle(color: AppColors.ink, height: 1.5),
+          ),
+        ),
+      ],
     );
   }
 }

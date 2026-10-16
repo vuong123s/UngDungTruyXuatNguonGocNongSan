@@ -7,8 +7,8 @@ import {
   UnauthorizedError,
 } from '../utils/errors';
 import {
+  getBatchHistoryFromChain,
   recordActionOnChain,
-  getHistoryFromChain,
   verifyActionOnChain,
   hashEventData,
   createBatchOnChain,
@@ -20,6 +20,16 @@ import { notifyTraceEventAdded } from './notification.service';
 import env from '../config/env';
 import QualityInspection from '../models/QualityInspection';
 import SupplyChainRecord from '../models/SupplyChainRecord';
+
+const BLOCKCHAIN_READ_TIMEOUT_MS = 2500;
+
+const withTimeout = async <T>(promise: Promise<T>, timeoutMs: number) =>
+  Promise.race<T>([
+    promise,
+    new Promise<T>((_, reject) => {
+      setTimeout(() => reject(new Error(`Timeout after ${timeoutMs}ms`)), timeoutMs);
+    }),
+  ]);
 
 const blockchainErrorMessage = (error: any): string => {
   const rawMessage = String(
@@ -309,12 +319,13 @@ export const getFullTrace = async (productId: string) => {
   ]);
 
   let onChain = null;
-  if (isBlockchainConfigured()) {
-    try {
-      onChain = await getHistoryFromChain(product._id.toString());
-    } catch (error: any) {
-      console.error('Blockchain getHistory failed:', error.message);
-    }
+  try {
+    onChain = await withTimeout(
+      getBatchHistoryFromChain(product._id.toString()),
+      BLOCKCHAIN_READ_TIMEOUT_MS
+    );
+  } catch (error: any) {
+    console.error('Blockchain getHistory failed:', error.message);
   }
 
   return { product, events, qualityInspections, supplyChainRecords, onChain };

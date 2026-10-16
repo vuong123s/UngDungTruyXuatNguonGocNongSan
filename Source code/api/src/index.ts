@@ -10,6 +10,8 @@ import errorHandler from './middlewares/error.middleware';
 import { UPLOAD_DIR } from './config/upload';
 import { checkExpiredCertifications } from './services/certification.service';
 import { checkAndNotifyExpiringCertifications } from './services/notification.service';
+import { attachLiveDiseaseWebSocket } from './services/liveDiseaseStream.service';
+import { attachPhoneCameraWebSocket } from './services/phoneCameraStream.service';
 
 const app = express();
 const CERTIFICATION_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000;
@@ -53,9 +55,10 @@ const start = async () => {
     await connectDB(env.DB_URI);
     console.log('MongoDB connected');
 
-    app.listen(env.PORT, () => {
+    const server = app.listen(env.PORT, () => {
       console.log(`Server running at http://localhost:${env.PORT}`);
       console.log(`API base: http://localhost:${env.PORT}/api/v1`);
+      console.log(`Live disease WebSocket: ws://localhost:${env.PORT}${env.LIVE_DISEASE_PATH}`);
       console.log(`Blockchain RPC: ${env.BLOCKCHAIN_RPC_URL}`);
       console.log(`Contract: ${env.CONTRACT_ADDRESS || 'NOT SET'}`);
     });
@@ -66,6 +69,8 @@ const start = async () => {
       CERTIFICATION_CHECK_INTERVAL_MS
     );
     certificationTimer.unref();
+    attachLiveDiseaseWebSocket(server);
+    attachPhoneCameraWebSocket(server);
   } catch (error) {
     console.error('Failed to start server:', error);
     process.exit(1);

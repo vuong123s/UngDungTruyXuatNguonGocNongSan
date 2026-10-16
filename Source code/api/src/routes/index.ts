@@ -15,6 +15,8 @@ import publicRoutes from './public.routes';
 import qualityInspectionRoutes from './qualityInspection.routes';
 import diseaseDetectionRoutes from './diseaseDetection.routes';
 import supplyChainRoutes from './supplyChain.routes';
+import blockchainRoutes from './blockchain.routes';
+import cameraRoutes from './camera.routes';
 
 const router = Router();
 
@@ -34,5 +36,7 @@ router.use('/audit-logs', auditLogRoutes);
 router.use('/quality-inspections', qualityInspectionRoutes);
 router.use('/disease-detections', diseaseDetectionRoutes);
 router.use('/supply-chain', supplyChainRoutes);
+router.use('/blockchain', blockchainRoutes);
+router.use('/cameras', cameraRoutes);
 
 export default router;

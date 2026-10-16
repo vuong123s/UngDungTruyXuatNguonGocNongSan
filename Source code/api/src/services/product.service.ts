@@ -255,6 +255,7 @@ export const createProduct = async (
       const result = await createBatchOnChain(batchId);
       batchTxHash = result.txHash;
       product.onChainBatchId = batchId;
+      product.batchTxHash = result.txHash;
       product.status = 'active';
     } catch (error: any) {
       console.error('Blockchain createBatch failed:', error.message);
