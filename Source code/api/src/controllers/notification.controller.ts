@@ -4,11 +4,8 @@ import * as notificationService from '../services/notification.service';
 
 export const getMyNotifications = async (req: Request, res: Response) => {
   const userId = req.user!.userId;
-  const page = Math.max(parseInt(req.query.page as string) || 1, 1);
-  const limit = Math.min(
-    Math.max(parseInt(req.query.limit as string) || 20, 1),
-    100
-  );
+  const page = Math.max(1, parseInt(req.query.page as string, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
 
   const result = await notificationService.getNotificationsByUser(userId, page, limit);
   res.status(StatusCodes.OK).json(result);

@@ -33,8 +33,15 @@ app.use(express.urlencoded({ extended: true }));
 app.use(cors());
 app.use(morgan('dev'));
 
-// Serve static files from uploads directory
-app.use('/uploads', express.static(UPLOAD_DIR));
+// Serve static files from uploads directory safely
+app.use(
+  '/uploads',
+  (_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    next();
+  },
+  express.static(UPLOAD_DIR)
+);
 
 app.get('/', (_req, res) => {
   res.json({
@@ -49,13 +56,6 @@ app.get('/', (_req, res) => {
 
 app.use('/api/v1', routes);
 app.use(errorHandler);
-
-process.on('unhandledRejection', (reason, promise) => {
-  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
-});
-process.on('uncaughtException', (err) => {
-  console.error('Uncaught Exception:', err);
-});
 
 const start = async () => {
   try {
@@ -78,12 +78,27 @@ const start = async () => {
     certificationTimer.unref();
     attachLiveDiseaseWebSocket(server);
     attachPhoneCameraWebSocket(server);
+    const knownWsPaths = new Set([env.LIVE_DISEASE_PATH, '/api/v1/phone-cameras']);
+    server.on('upgrade', (request, socket) => {
+      let pathname = '';
+      try {
+        pathname = new URL(request.url || '/', 'http://localhost').pathname;
+      } catch {
+        // invalid URL falls through to 404 close
+      }
+      if (!knownWsPaths.has(pathname)) {
+        socket.write('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n');
+        socket.destroy();
+      }
+    });
   } catch (error) {
     console.error('Failed to start server:', error);
     process.exit(1);
   }
 };
 
-start();
+if (require.main === module) {
+  void start();
+}
 
 export default app;

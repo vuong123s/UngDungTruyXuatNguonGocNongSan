@@ -4,7 +4,7 @@ class Notification {
   final String title;
   final String message;
   final String type; // info | success | warning | error
-  final String category;
+  final String category; // product | trace_event | certification | system
   final RelatedEntity? relatedEntity;
   final bool isRead;
   final DateTime createdAt;
@@ -24,23 +24,29 @@ class Notification {
   });
 
   factory Notification.fromJson(Map<String, dynamic> json) {
+    final createdAt =
+        DateTime.tryParse((json['createdAt'] ?? '').toString()) ??
+        DateTime.now();
+    final updatedAt =
+        DateTime.tryParse((json['updatedAt'] ?? '').toString()) ?? createdAt;
+
     return Notification(
-      id: json['_id'] as String,
-      recipient: json['recipient'] is String
-          ? json['recipient'] as String
-          : (json['recipient']?['_id'] as String?) ?? '',
-      title: json['title'] as String,
-      message: json['message'] as String,
-      type: json['type'] as String? ?? 'info',
-      category: json['category'] as String? ?? 'system',
-      relatedEntity: json['relatedEntity'] != null
+      id: (json['_id'] ?? json['id'] ?? '').toString(),
+      recipient: json['recipient'] is Map
+          ? (json['recipient']['_id'] ?? '').toString()
+          : (json['recipient'] ?? '').toString(),
+      title: (json['title'] ?? 'Thông báo').toString(),
+      message: (json['message'] ?? '').toString(),
+      type: (json['type'] ?? 'info').toString(),
+      category: (json['category'] ?? 'system').toString(),
+      relatedEntity: json['relatedEntity'] is Map<String, dynamic>
           ? RelatedEntity.fromJson(
               json['relatedEntity'] as Map<String, dynamic>,
             )
           : null,
-      isRead: json['isRead'] as bool? ?? false,
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: DateTime.parse(json['updatedAt'] as String),
+      isRead: json['isRead'] == true,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
     );
   }
 
@@ -75,7 +81,10 @@ class RelatedEntity {
   final String type;
   final String id;
 
-  RelatedEntity({required this.type, required this.id});
+  RelatedEntity({
+    required this.type,
+    required this.id,
+  });
 
   factory RelatedEntity.fromJson(Map<String, dynamic> json) {
     return RelatedEntity(
@@ -100,10 +109,10 @@ class NotificationPagination {
 
   factory NotificationPagination.fromJson(Map<String, dynamic> json) {
     return NotificationPagination(
-      page: json['page'] as int,
-      limit: json['limit'] as int,
-      total: json['total'] as int,
-      pages: json['pages'] as int,
+      page: (json['page'] as num?)?.toInt() ?? 1,
+      limit: (json['limit'] as num?)?.toInt() ?? 20,
+      total: (json['total'] as num?)?.toInt() ?? 0,
+      pages: (json['pages'] as num?)?.toInt() ?? 1,
     );
   }
 }
@@ -112,16 +121,27 @@ class NotificationResponse {
   final List<Notification> notifications;
   final NotificationPagination pagination;
 
-  NotificationResponse({required this.notifications, required this.pagination});
+  NotificationResponse({
+    required this.notifications,
+    required this.pagination,
+  });
 
   factory NotificationResponse.fromJson(Map<String, dynamic> json) {
+    final list = (json['notifications'] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(Notification.fromJson)
+        .toList();
+    final paginationRaw = json['pagination'];
     return NotificationResponse(
-      notifications: (json['notifications'] as List<dynamic>)
-          .map((e) => Notification.fromJson(e as Map<String, dynamic>))
-          .toList(),
-      pagination: NotificationPagination.fromJson(
-        json['pagination'] as Map<String, dynamic>,
-      ),
+      notifications: list,
+      pagination: paginationRaw is Map<String, dynamic>
+          ? NotificationPagination.fromJson(paginationRaw)
+          : NotificationPagination(
+              page: 1,
+              limit: list.length,
+              total: list.length,
+              pages: 1,
+            ),
     );
   }
 }

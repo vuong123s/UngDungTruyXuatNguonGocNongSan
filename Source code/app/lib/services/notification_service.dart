@@ -2,50 +2,42 @@ import 'package:app/core/api_client.dart';
 import 'package:app/models/notification.dart';
 import 'package:dio/dio.dart';
 
-class NotificationServiceException implements Exception {
-  const NotificationServiceException(this.message);
-
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
 class NotificationService {
-  final _dio = ApiClient.instance.dio;
+  NotificationService({Dio? dio}) : _dio = dio ?? ApiClient.instance.dio;
 
-  Never _handleDioError(DioException error, String fallbackMessage) {
+  final Dio _dio;
+
+  Never _handleDioError(DioException error, String defaultMessage) {
     final responseData = error.response?.data;
+
     if (responseData is Map<String, dynamic>) {
       final message =
           responseData['msg'] ??
           responseData['message'] ??
           responseData['error'];
       if (message != null && message.toString().trim().isNotEmpty) {
-        throw NotificationServiceException(message.toString());
+        throw Exception(message.toString());
       }
     }
 
     if (error.type == DioExceptionType.connectionError ||
         error.type == DioExceptionType.connectionTimeout) {
-      throw const NotificationServiceException(
-        'Không kết nối được tới máy chủ. Vui lòng kiểm tra lại kết nối.',
+      throw Exception(
+        'Không thể kết nối tới máy chủ. Vui lòng kiểm tra kết nối mạng.',
       );
     }
 
     if (error.type == DioExceptionType.receiveTimeout ||
         error.type == DioExceptionType.sendTimeout) {
-      throw const NotificationServiceException(
-        'Máy chủ phản hồi quá lâu. Vui lòng thử lại.',
-      );
+      throw Exception('Máy chủ phản hồi quá lâu. Vui lòng thử lại.');
     }
 
-    throw NotificationServiceException(fallbackMessage);
+    throw Exception(defaultMessage);
   }
 
   Future<NotificationResponse> getNotifications({
     int page = 1,
-    int limit = 100,
+    int limit = 20,
   }) async {
     try {
       final res = await _dio.get(
@@ -64,7 +56,7 @@ class NotificationService {
     try {
       final res = await _dio.get('/notifications/unread-count');
       final data = res.data as Map<String, dynamic>;
-      return data['count'] as int? ?? 0;
+      return (data['count'] as num?)?.toInt() ?? 0;
     } on DioException catch (error) {
       _handleDioError(error, 'Không thể tải số thông báo chưa đọc.');
     }
@@ -78,7 +70,7 @@ class NotificationService {
         data['notification'] as Map<String, dynamic>,
       );
     } on DioException catch (error) {
-      _handleDioError(error, 'Không thể đánh dấu thông báo đã đọc.');
+      _handleDioError(error, 'Không thể đánh dấu đã đọc.');
     }
   }
 
