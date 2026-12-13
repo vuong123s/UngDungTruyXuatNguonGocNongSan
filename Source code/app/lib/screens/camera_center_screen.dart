@@ -7,9 +7,14 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 class CameraCenterScreen extends StatefulWidget {
-  const CameraCenterScreen({super.key, this.initialTask = 'monitor'});
+  const CameraCenterScreen({
+    super.key,
+    this.initialTask = 'monitor',
+    this.embedded = false,
+  });
 
   final String initialTask;
+  final bool embedded;
 
   @override
   State<CameraCenterScreen> createState() => _CameraCenterScreenState();
@@ -104,8 +109,15 @@ class _CameraCenterScreenState extends State<CameraCenterScreen> {
     try {
       final form = FormData();
       if (_frame != null) {
+        final bytes = await _frame!.readAsBytes();
         form.files.add(
-          MapEntry('image', await MultipartFile.fromFile(_frame!.path)),
+          MapEntry(
+            'image',
+            MultipartFile.fromBytes(
+              bytes,
+              filename: _frame!.name.isNotEmpty ? _frame!.name : 'frame.jpg',
+            ),
+          ),
         );
       }
       await ApiClient.instance.dio.post(
@@ -227,110 +239,168 @@ class _CameraCenterScreenState extends State<CameraCenterScreen> {
     final latest = _runs.firstOrNull;
     final result = latest?['result'] as Map<String, dynamic>?;
     final top = result?['top_disease'] as Map<String, dynamic>?;
+    final body = _loading
+        ? const Center(child: CircularProgressIndicator())
+        : RefreshIndicator(
+            onRefresh: _load,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 108),
+              children: [
+                if (_error != null) _MessageCard(message: _error!, color: Colors.red),
+                if (_cameras.isEmpty)
+                  const _MessageCard(message: 'Chưa có camera. Hãy thêm MediaMTX, camera thật hoặc điện thoại qua Tailscale.')
+                else ...[
+                  SizedBox(
+                    height: 64,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: _cameras.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final item = _cameras[index];
+                        final isOnline = item.status.toLowerCase() == 'online';
+                        return ChoiceChip(
+                          selected: item.id == camera?.id,
+                          label: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 165),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  item.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600),
+                                ),
+                                Text(
+                                  isOnline ? 'Đang hoạt động' : 'Ngoại tuyến',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: isOnline ? AppColors.pine : AppColors.muted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          onSelected: (_) async {
+                            setState(() => _selectedId = item.id);
+                            await _loadRuns();
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  if (camera != null) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                camera.name,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800),
+                              ),
+                              if (camera.sourceType == 'phone' && camera.code.isNotEmpty)
+                                Text(
+                                  'Mã ghép: ${camera.code}',
+                                  style: const TextStyle(fontSize: 12, color: AppColors.muted),
+                                ),
+                            ],
+                          ),
+                        ),
+                        IconButton(onPressed: () => _edit(camera), icon: const Icon(Icons.settings_outlined)),
+                        IconButton(onPressed: () => _delete(camera), icon: const Icon(Icons.delete_outline, color: Colors.red)),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    LiveCameraSection(cameras: [camera.asLiveCamera], showHeader: false),
+                    const SizedBox(height: 4),
+                    SegmentedButton<String>(
+                      segments: const [
+                        ButtonSegment(value: 'monitor', label: Text('Xem live'), icon: Icon(Icons.videocam_outlined)),
+                        ButtonSegment(value: 'plant-disease', label: Text('Chẩn đoán'), icon: Icon(Icons.eco_outlined)),
+                      ],
+                      selected: {_task},
+                      onSelectionChanged: (value) => setState(() => _task = value.first),
+                    ),
+                    const SizedBox(height: 14),
+                    if (_task == 'monitor')
+                      const _MessageCard(message: 'Chế độ giám sát: không chạy AI và không gửi frame đi phân tích.')
+                    else ...[
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          OutlinedButton.icon(onPressed: () => _pickFrame(ImageSource.camera), icon: const Icon(Icons.photo_camera), label: const Text('Chụp frame')),
+                          OutlinedButton.icon(onPressed: () => _pickFrame(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: const Text('Chọn ảnh')),
+                          FilledButton.icon(onPressed: _running ? null : _runDisease, icon: const Icon(Icons.science_outlined), label: Text(_running ? 'Đang phân tích...' : 'Lấy frame và chẩn đoán')),
+                        ],
+                      ),
+                      if (_frame != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Frame: ${_frame!.name}')),
+                      if (top != null) ...[
+                        const SizedBox(height: 14),
+                        Card(
+                          color: AppColors.pine.withValues(alpha: 0.08),
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(top['disease_name']?.toString() ?? 'Không xác định', style: Theme.of(context).textTheme.titleMedium),
+                                const SizedBox(height: 6),
+                                Text('Độ tin cậy: ${(((top['confidence'] as num?) ?? 0) * 100).toStringAsFixed(1)}%'),
+                                if ((top['description']?.toString() ?? '').isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(top['description'].toString()),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 12),
+                      Text('Lịch sử chẩn đoán', style: Theme.of(context).textTheme.titleMedium),
+                      if (_runs.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 8),
+                          child: Text('Chưa có lượt chẩn đoán nào trên camera này.', style: TextStyle(color: AppColors.muted)),
+                        ),
+                      ..._runs.take(20).map((run) {
+                        final runResult = run['result'] as Map<String, dynamic>?;
+                        final runTop = runResult?['top_disease'] as Map<String, dynamic>?;
+                        return ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(run['status'] == 'completed' ? Icons.check_circle_outline : Icons.error_outline),
+                          title: Text(runTop?['disease_name']?.toString() ?? run['error']?.toString() ?? run['status'].toString()),
+                          subtitle: Text(run['createdAt']?.toString() ?? ''),
+                          trailing: run['confidence'] == null ? null : Text('${((run['confidence'] as num) * 100).toStringAsFixed(1)}%'),
+                        );
+                      }),
+                    ],
+                  ],
+                ],
+              ],
+            ),
+          );
+
+    if (widget.embedded) {
+      return body;
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Camera'),
         actions: [IconButton(onPressed: () => _edit(), icon: const Icon(Icons.add_a_photo_outlined))],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _load,
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (_error != null) _MessageCard(message: _error!, color: Colors.red),
-                  if (_cameras.isEmpty)
-                    const _MessageCard(message: 'Chưa có camera. Hãy thêm MediaMTX, camera thật hoặc điện thoại qua Tailscale.')
-                  else ...[
-                    SizedBox(
-                      height: 86,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _cameras.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 10),
-                        itemBuilder: (context, index) {
-                          final item = _cameras[index];
-                          return ChoiceChip(
-                            selected: item.id == camera?.id,
-                            label: SizedBox(width: 150, child: Text('${item.name}\n${item.status}', maxLines: 2)),
-                            onSelected: (_) async {
-                              setState(() => _selectedId = item.id);
-                              await _loadRuns();
-                            },
-                          );
-                        },
-                      ),
-                    ),
-                    if (camera != null) ...[
-                      Row(
-                        children: [
-                          Expanded(child: Text(camera.name, style: Theme.of(context).textTheme.titleLarge)),
-                          IconButton(onPressed: () => _edit(camera), icon: const Icon(Icons.settings_outlined)),
-                          IconButton(onPressed: () => _delete(camera), icon: const Icon(Icons.delete_outline, color: Colors.red)),
-                        ],
-                      ),
-                      LiveCameraSection(cameras: [camera.asLiveCamera]),
-                      const SizedBox(height: 16),
-                      SegmentedButton<String>(
-                        segments: const [
-                          ButtonSegment(value: 'monitor', label: Text('Xem live'), icon: Icon(Icons.videocam_outlined)),
-                          ButtonSegment(value: 'plant-disease', label: Text('Chẩn đoán'), icon: Icon(Icons.eco_outlined)),
-                        ],
-                        selected: {_task},
-                        onSelectionChanged: (value) => setState(() => _task = value.first),
-                      ),
-                      const SizedBox(height: 14),
-                      if (_task == 'monitor')
-                        const _MessageCard(message: 'Chế độ giám sát: không chạy AI và không gửi frame đi phân tích.')
-                      else ...[
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            OutlinedButton.icon(onPressed: () => _pickFrame(ImageSource.camera), icon: const Icon(Icons.photo_camera), label: const Text('Chụp frame')),
-                            OutlinedButton.icon(onPressed: () => _pickFrame(ImageSource.gallery), icon: const Icon(Icons.photo_library_outlined), label: const Text('Chọn ảnh')),
-                            FilledButton.icon(onPressed: _running ? null : _runDisease, icon: const Icon(Icons.science_outlined), label: Text(_running ? 'Đang phân tích...' : 'Lấy frame và chẩn đoán')),
-                          ],
-                        ),
-                        if (_frame != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text('Frame: ${_frame!.name}')),
-                        if (top != null) ...[
-                          const SizedBox(height: 14),
-                          Card(
-                            color: AppColors.pine.withValues(alpha: 0.08),
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(top['disease_name']?.toString() ?? 'Không xác định', style: Theme.of(context).textTheme.titleMedium),
-                                  const SizedBox(height: 6),
-                                  Text('Confidence: ${(((top['confidence'] as num?) ?? 0) * 100).toStringAsFixed(1)}%'),
-                                  Text(top['description']?.toString() ?? ''),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        Text('Lịch sử chẩn đoán', style: Theme.of(context).textTheme.titleMedium),
-                        ..._runs.take(20).map((run) {
-                          final runResult = run['result'] as Map<String, dynamic>?;
-                          final runTop = runResult?['top_disease'] as Map<String, dynamic>?;
-                          return ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: Icon(run['status'] == 'completed' ? Icons.check_circle_outline : Icons.error_outline),
-                            title: Text(runTop?['disease_name']?.toString() ?? run['error']?.toString() ?? run['status'].toString()),
-                            subtitle: Text(run['createdAt']?.toString() ?? ''),
-                            trailing: run['confidence'] == null ? null : Text('${((run['confidence'] as num) * 100).toStringAsFixed(1)}%'),
-                          );
-                        }),
-                      ],
-                    ],
-                  ],
-                ],
-              ),
-            ),
+      body: body,
     );
   }
 }
@@ -365,7 +435,9 @@ class _CameraRecord {
   LiveCamera get asLiveCamera => LiveCamera(
         id: id,
         name: name,
-        streamUrl: playbackUrl,
+        streamUrl: sourceType == 'phone' && code.isNotEmpty
+            ? 'phone://$code'
+            : playbackUrl,
         location: location,
         isActive: enabled,
       );

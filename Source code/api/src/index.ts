@@ -50,6 +50,13 @@ app.get('/', (_req, res) => {
 app.use('/api/v1', routes);
 app.use(errorHandler);
 
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+});
+process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
+});
+
 const start = async () => {
   try {
     await connectDB(env.DB_URI);

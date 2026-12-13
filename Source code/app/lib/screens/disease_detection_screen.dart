@@ -9,7 +9,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 class DiseaseDetectionScreen extends ConsumerStatefulWidget {
-  const DiseaseDetectionScreen({super.key});
+  const DiseaseDetectionScreen({super.key, this.embedded = false});
+
+  final bool embedded;
 
   @override
   ConsumerState<DiseaseDetectionScreen> createState() =>
@@ -486,19 +488,7 @@ class _DiseaseDetectionScreenState
     final canUseFeature = const {'admin', 'manager', 'farmer'}.contains(role);
     final canDelete = canUseFeature;
     final visibleDetections = _visibleDetections;
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Nhận diện bệnh cây'),
-        actions: [
-          if (canUseFeature)
-            IconButton(
-              tooltip: 'Làm mới',
-              onPressed: _loading || _saving ? null : _load,
-              icon: const Icon(Icons.refresh_rounded),
-            ),
-        ],
-      ),
-      body: GlassPageBackground(
+    final body = GlassPageBackground(
         child: !canUseFeature
             ? const _AccessDeniedPanel()
             : _loading
@@ -510,7 +500,7 @@ class _DiseaseDetectionScreenState
                     final wide = constraints.maxWidth >= 980;
                     return ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 36),
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 108),
                       children: [
                         Center(
                           child: ConstrainedBox(
@@ -567,7 +557,23 @@ class _DiseaseDetectionScreenState
                   },
                 ),
               ),
+      );
+    if (widget.embedded) {
+      return body;
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Nhận diện bệnh cây'),
+        actions: [
+          if (canUseFeature)
+            IconButton(
+              tooltip: 'Làm mới',
+              onPressed: _loading || _saving ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+        ],
       ),
+      body: body,
     );
   }
 

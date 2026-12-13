@@ -9,9 +9,14 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 class LiveCameraSection extends StatefulWidget {
-  const LiveCameraSection({super.key, required this.cameras});
+  const LiveCameraSection({
+    super.key,
+    required this.cameras,
+    this.showHeader = true,
+  });
 
   final List<LiveCamera> cameras;
+  final bool showHeader;
 
   @override
   State<LiveCameraSection> createState() => _LiveCameraSectionState();
@@ -120,12 +125,14 @@ class _LiveCameraSectionState extends State<LiveCameraSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('Camera trực tiếp', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 8),
-        const Text(
-          'Theo dõi trực tiếp vùng sản xuất của lô nông sản này.',
-        ),
-        const SizedBox(height: 14),
+        if (widget.showHeader) ...[
+          Text('Camera trực tiếp', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 8),
+          const Text(
+            'Theo dõi trực tiếp vùng sản xuất của lô nông sản này.',
+          ),
+          const SizedBox(height: 14),
+        ],
         GlassPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -138,6 +145,31 @@ class _LiveCameraSectionState extends State<LiveCameraSection> {
                       ? PhoneCameraViewer(
                           key: ValueKey(camera.streamUrl),
                           camera: camera,
+                        )
+                      : camera.streamUrl.trim().isEmpty
+                      ? Container(
+                          color: const Color(0xFF101815),
+                          alignment: Alignment.center,
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.videocam_off_outlined,
+                                color: Colors.white54,
+                                size: 36,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'Camera chưa có đường dẫn phát trực tiếp',
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyMedium
+                                    ?.copyWith(color: Colors.white70),
+                              ),
+                            ],
+                          ),
                         )
                       : useEmbeddedPlayer
                       ? LiveStreamEmbed(
@@ -203,97 +235,105 @@ class _LiveCameraSectionState extends State<LiveCameraSection> {
                   style: const TextStyle(color: AppColors.muted),
                 ),
               ],
-              const SizedBox(height: 14),
-              SizedBox(
-                height: 92,
-                child: ScrollConfiguration(
-                  behavior: const MaterialScrollBehavior().copyWith(
-                    dragDevices: {
-                      PointerDeviceKind.touch,
-                      PointerDeviceKind.mouse,
-                      PointerDeviceKind.trackpad,
-                      PointerDeviceKind.stylus,
-                    },
-                  ),
-                  child: Scrollbar(
-                    controller: _cameraListController,
-                    thumbVisibility: true,
-                    trackVisibility: true,
-                    child: ListView.separated(
+              if (widget.cameras.length > 1) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  height: 108,
+                  child: ScrollConfiguration(
+                    behavior: const MaterialScrollBehavior().copyWith(
+                      dragDevices: {
+                        PointerDeviceKind.touch,
+                        PointerDeviceKind.mouse,
+                        PointerDeviceKind.trackpad,
+                        PointerDeviceKind.stylus,
+                      },
+                    ),
+                    child: Scrollbar(
                       controller: _cameraListController,
-                      scrollDirection: Axis.horizontal,
-                      padding: const EdgeInsets.only(bottom: 10),
-                      physics: const BouncingScrollPhysics(),
-                      itemCount: widget.cameras.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(width: 10),
-                      itemBuilder: (context, index) {
-                        final item = widget.cameras[index];
-                        final selected = index == _selectedIndex;
+                      thumbVisibility: true,
+                      trackVisibility: true,
+                      child: ListView.separated(
+                        controller: _cameraListController,
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.only(bottom: 12),
+                        physics: const BouncingScrollPhysics(),
+                        itemCount: widget.cameras.length,
+                        separatorBuilder: (context, index) =>
+                            const SizedBox(width: 10),
+                        itemBuilder: (context, index) {
+                          final item = widget.cameras[index];
+                          final selected = index == _selectedIndex;
 
-                        return InkWell(
-                          borderRadius: BorderRadius.circular(18),
-                          onTap: () => _selectCamera(index),
-                          child: GlassPanel(
-                            radius: 18,
-                            padding: const EdgeInsets.all(14),
-                            colors: selected
-                                ? [
-                                    AppColors.pine.withValues(alpha: 0.18),
-                                    Colors.white.withValues(alpha: 0.24),
-                                  ]
-                                : [
-                                    Colors.white.withValues(alpha: 0.34),
-                                    Colors.white.withValues(alpha: 0.16),
-                                  ],
-                            child: SizedBox(
-                              width: 160,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Container(
-                                        width: 8,
-                                        height: 8,
-                                        decoration: const BoxDecoration(
-                                          color: Colors.red,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      ),
-                                      const SizedBox(width: 6),
-                                      const Text(
-                                        'LIVE',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 11,
-                                          color: AppColors.danger,
-                                        ),
-                                      ),
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: () => _selectCamera(index),
+                            child: GlassPanel(
+                              radius: 18,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              colors: selected
+                                  ? [
+                                      AppColors.pine.withValues(alpha: 0.18),
+                                      Colors.white.withValues(alpha: 0.24),
+                                    ]
+                                  : [
+                                      Colors.white.withValues(alpha: 0.34),
+                                      Colors.white.withValues(alpha: 0.16),
                                     ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    item.name,
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontWeight: selected
-                                          ? FontWeight.w800
-                                          : FontWeight.w700,
-                                      color: AppColors.ink,
+                              child: SizedBox(
+                                width: 160,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Container(
+                                          width: 8,
+                                          height: 8,
+                                          decoration: const BoxDecoration(
+                                            color: Colors.red,
+                                            shape: BoxShape.circle,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'LIVE',
+                                          style: TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 11,
+                                            color: AppColors.danger,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      item.name,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        height: 1.25,
+                                        fontWeight: selected
+                                            ? FontWeight.w800
+                                            : FontWeight.w700,
+                                        color: AppColors.ink,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   ),
                 ),
-                      ),
+              ],
             ],
           ),
         ),

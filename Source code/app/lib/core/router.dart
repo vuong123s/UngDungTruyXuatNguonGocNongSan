@@ -1,6 +1,7 @@
 import 'package:app/screens/account_screen.dart';
 import 'package:app/screens/camera_management_screen.dart';
 import 'package:app/screens/camera_center_screen.dart';
+import 'package:app/screens/disease_detection_hub_screen.dart';
 import 'package:app/screens/add_event_screen.dart';
 import 'package:app/screens/create_product_screen.dart';
 import 'package:app/screens/farmer/farmer_dashboard_screen.dart';
@@ -129,8 +130,9 @@ class AppRouter {
         return _tabPage(EditProductScreen(batch: batch), AppTab.journal);
 
       case diseaseDetection:
+        final tab = int.tryParse(uri.queryParameters['tab'] ?? '') ?? 0;
         return _tabPage(
-          const CameraCenterScreen(initialTask: 'plant-disease'),
+          DiseaseDetectionHubScreen(initialTab: tab),
           AppTab.disease,
         );
 

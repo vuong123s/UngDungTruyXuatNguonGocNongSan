@@ -6,7 +6,7 @@ const focusableSelector = [
   'input:not([disabled])',
   'select:not([disabled])',
   'textarea:not([disabled])',
-  '[tabindex]:not([tabindex=-1])',
+  '[tabindex]:not([tabindex="-1"])',
 ].join(',');
 
 export const getFocusableElements = (root: HTMLElement): HTMLElement[] =>

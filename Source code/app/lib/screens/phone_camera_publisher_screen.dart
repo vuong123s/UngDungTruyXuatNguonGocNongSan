@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:app/core/api_client.dart';
 import 'package:app/core/theme.dart';
 import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as imglib;
 import 'package:web_socket_channel/web_socket_channel.dart';
@@ -26,6 +27,7 @@ class _PhoneCameraPublisherScreenState
   CameraController? _camera;
   WebSocketChannel? _channel;
   StreamSubscription? _subscription;
+  Timer? _webCaptureTimer;
 
   bool _starting = false;
   bool _streaming = false;
@@ -54,6 +56,15 @@ class _PhoneCameraPublisherScreenState
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (kIsWeb) {
+      // Trên trình duyệt Chrome: giữ camera phát bình thường khi click sang cửa sổ Web khác,
+      // chỉ tự tắt camera khi người dùng chuyển sang tab khác / thu nhỏ / đóng tab.
+      if (state == AppLifecycleState.hidden ||
+          state == AppLifecycleState.detached) {
+        _stop();
+      }
+      return;
+    }
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused) {
       _stop();
@@ -86,9 +97,11 @@ class _PhoneCameraPublisherScreenState
         selected,
         ResolutionPreset.medium,
         enableAudio: false,
-        imageFormatGroup: Platform.isAndroid
-            ? ImageFormatGroup.yuv420
-            : ImageFormatGroup.bgra8888,
+        imageFormatGroup: kIsWeb
+            ? null
+            : (Platform.isAndroid
+                ? ImageFormatGroup.yuv420
+                : ImageFormatGroup.bgra8888),
       );
       await controller.initialize();
 
@@ -117,7 +130,12 @@ class _PhoneCameraPublisherScreenState
         },
       );
 
-      await controller.startImageStream(_onCameraFrame);
+      _streaming = true;
+      if (kIsWeb) {
+        _startWebCaptureLoop();
+      } else {
+        await controller.startImageStream(_onCameraFrame);
+      }
       if (!mounted) return;
       setState(() {
         _streaming = true;
@@ -135,12 +153,42 @@ class _PhoneCameraPublisherScreenState
     }
   }
 
+  void _startWebCaptureLoop() {
+    _webCaptureTimer?.cancel();
+    _webCaptureTimer = Timer.periodic(
+      const Duration(milliseconds: 120),
+      (_) async {
+        if (!_streaming || _encoding || _camera == null || _channel == null) {
+          return;
+        }
+        final now = DateTime.now();
+        final intervalMs = (1000 / _fps).round();
+        if (now.difference(_lastFrameAt).inMilliseconds < intervalMs) return;
+        _lastFrameAt = now;
+        _encoding = true;
+        try {
+          final file = await _camera!.takePicture();
+          final bytes = await file.readAsBytes();
+          if (_streaming && bytes.isNotEmpty) {
+            _channel?.sink.add(bytes);
+          }
+        } catch (_) {
+          // Ignore transient capture errors while stopping or busy.
+        } finally {
+          _encoding = false;
+        }
+      },
+    );
+  }
+
   Future<void> _stop() async {
+    _webCaptureTimer?.cancel();
+    _webCaptureTimer = null;
     final camera = _camera;
     _camera = null;
     _streaming = false;
     try {
-      if (camera?.value.isStreamingImages == true) {
+      if (!kIsWeb && camera?.value.isStreamingImages == true) {
         await camera!.stopImageStream();
       }
     } catch (_) {}

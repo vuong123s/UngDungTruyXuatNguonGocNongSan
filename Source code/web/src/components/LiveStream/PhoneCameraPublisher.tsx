@@ -82,10 +82,22 @@ const PhoneCameraPublisher: React.FC<Props> = ({ cameraCode, cameraName, onClose
         await videoRef.current.play();
       }
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const socket = new WebSocket(
-        `${protocol}//${window.location.host}/api/v1/phone-cameras?mode=publish&key=${encodeURIComponent(cameraCode)}`
-      );
+      const apiUrl = process.env.REACT_APP_API_URL || '';
+      const wsUrl = /^https?:\/\//i.test(apiUrl)
+        ? (() => {
+            const parsed = new URL(apiUrl);
+            const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+            return `${wsProto}//${parsed.host}/api/v1/phone-cameras?mode=publish&key=${encodeURIComponent(cameraCode)}`;
+          })()
+        : (() => {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const host =
+              window.location.port === '3000'
+                ? `${window.location.hostname}:5000`
+                : window.location.host;
+            return `${protocol}//${host}/api/v1/phone-cameras?mode=publish&key=${encodeURIComponent(cameraCode)}`;
+          })();
+      const socket = new WebSocket(wsUrl);
       socketRef.current = socket;
       socket.onopen = async () => {
         setState('live');

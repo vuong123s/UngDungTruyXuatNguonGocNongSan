@@ -9,6 +9,21 @@ interface Props {
 const pairingKey = (streamUrl: string) =>
   streamUrl.replace(/^phone:\/\//i, '').trim().toUpperCase();
 
+const resolvePhoneCameraWsUrl = (key: string) => {
+  const apiUrl = process.env.REACT_APP_API_URL || '';
+  if (/^https?:\/\//i.test(apiUrl)) {
+    const parsed = new URL(apiUrl);
+    const wsProto = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    return `${wsProto}//${parsed.host}/api/v1/phone-cameras?mode=view&key=${encodeURIComponent(key)}`;
+  }
+  const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const host =
+    window.location.port === '3000'
+      ? `${window.location.hostname}:5000`
+      : window.location.host;
+  return `${protocol}//${host}/api/v1/phone-cameras?mode=view&key=${encodeURIComponent(key)}`;
+};
+
 const PhoneCameraPlayer: React.FC<Props> = ({ streamUrl, name }) => {
   const [frameUrl, setFrameUrl] = useState('');
   const [online, setOnline] = useState(false);
@@ -31,10 +46,7 @@ const PhoneCameraPlayer: React.FC<Props> = ({ streamUrl, name }) => {
     const connect = () => {
       if (stopped) return;
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const url =
-        `${protocol}//${window.location.host}` +
-        `/api/v1/phone-cameras?mode=view&key=${encodeURIComponent(key)}`;
+      const url = resolvePhoneCameraWsUrl(key);
 
       setStatus('Đang kết nối camera...');
       socket = new WebSocket(url);

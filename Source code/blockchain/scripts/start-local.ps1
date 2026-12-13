@@ -69,9 +69,15 @@ if ($contractAddress) {
 }
 
 if (-not $contractReady) {
-  $deployOutput = & npx.cmd hardhat run --no-compile scripts/deploy.ts --network localhost
-  if ($LASTEXITCODE -ne 0) {
-    throw 'Smart contract deployment failed.'
+  Push-Location $blockchainRoot
+  try {
+    $deployOutput = & npx.cmd hardhat run --no-compile scripts/deploy.ts --network localhost
+    if ($LASTEXITCODE -ne 0) {
+      throw 'Smart contract deployment failed.'
+    }
+  }
+  finally {
+    Pop-Location
   }
 
   $newAddress = $deployOutput |
